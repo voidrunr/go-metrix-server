@@ -10,7 +10,7 @@ import (
 
 func TestUpdateGauge(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -35,7 +35,7 @@ func TestUpdateGauge(t *testing.T) {
 
 func TestUpdateCounter(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -60,7 +60,7 @@ func TestUpdateCounter(t *testing.T) {
 
 func TestUpdateInvalidGaugeValue(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -77,7 +77,7 @@ func TestUpdateInvalidGaugeValue(t *testing.T) {
 
 func TestUpdateInvalidCounterValue(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -94,7 +94,7 @@ func TestUpdateInvalidCounterValue(t *testing.T) {
 
 func TestUpdateInvalidType(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -111,7 +111,7 @@ func TestUpdateInvalidType(t *testing.T) {
 
 func TestUpdateMethodNotAllowed(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -128,7 +128,7 @@ func TestUpdateMethodNotAllowed(t *testing.T) {
 
 func TestUpdateWrongPath(t *testing.T) {
 	storage := repository.NewMemStorage()
-	h := NewUpdateHandler(storage)
+	h := NewMetricsHandler(storage)
 	server := httptest.NewServer(h)
 	defer server.Close()
 
@@ -140,5 +140,100 @@ func TestUpdateWrongPath(t *testing.T) {
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("expected 404 Not Found, got %d", resp.StatusCode)
+	}
+}
+
+func TestGetGaugeValue(t *testing.T) {
+	storage := repository.NewMemStorage()
+	storage.UpdateGauge("testGauge", 42.5)
+	h := NewMetricsHandler(storage)
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/value/gauge/testGauge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 OK, got %d", resp.StatusCode)
+	}
+}
+
+func TestGetCounterValue(t *testing.T) {
+	storage := repository.NewMemStorage()
+	storage.UpdateCounter("testCounter", 100)
+	h := NewMetricsHandler(storage)
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/value/counter/testCounter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 OK, got %d", resp.StatusCode)
+	}
+}
+
+func TestGetMetricNotFound(t *testing.T) {
+	storage := repository.NewMemStorage()
+	h := NewMetricsHandler(storage)
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/value/gauge/unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("expected 404 Not Found, got %d", resp.StatusCode)
+	}
+}
+
+func TestGetMetricInvalidType(t *testing.T) {
+	storage := repository.NewMemStorage()
+	h := NewMetricsHandler(storage)
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/value/invalid/someMetric")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("expected 404 Not Found, got %d", resp.StatusCode)
+	}
+}
+
+func TestListMetrics(t *testing.T) {
+	storage := repository.NewMemStorage()
+	storage.UpdateGauge("gauge1", 1.1)
+	storage.UpdateGauge("gauge2", 2.2)
+	storage.UpdateCounter("counter1", 10)
+	h := NewMetricsHandler(storage)
+	server := httptest.NewServer(h)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 OK, got %d", resp.StatusCode)
+	}
+
+	ct := resp.Header.Get("Content-Type")
+	if ct != "text/html; charset=utf-8" {
+		t.Errorf("expected text/html, got %s", ct)
 	}
 }

@@ -12,7 +12,7 @@ import (
 func main() {
 	cfg := config.GetDefault()
 	stg := repository.NewMemStorage()
-	hlr := handler.NewUpdateHandler(stg)
+	hlr := handler.NewMetricsHandler(stg)
 
 	log.Printf("Serving on %s port %d", cfg.Addr, cfg.Port)
 

@@ -1,48 +1,58 @@
 package handler
 
 import (
+	"html/template"
 	"net/http"
 	"strconv"
-	"strings"
-	"github.com/voidrunr/go-metrix-server/internal/repository"
+
+	"github.com/go-chi/chi/v5"
 	"github.com/voidrunr/go-metrix-server/internal/model"
+	"github.com/voidrunr/go-metrix-server/internal/repository"
 )
 
-type UpdateHandler struct {
+type MetricsHandler struct {
 	storage repository.Storage
+	tmpl    *template.Template
 }
 
-func NewUpdateHandler(storage repository.Storage) *UpdateHandler {
-	return &UpdateHandler{storage: storage}
+func NewMetricsHandler(storage repository.Storage) http.Handler {
+	h := &MetricsHandler{
+		storage: storage,
+		tmpl: template.Must(template.New("metrics").Parse(`
+<!DOCTYPE html>
+<html>
+<head><title>Metrics</title></head>
+<body>
+	<h1>Metrics</h1>
+	<h2>Gauges</h2>
+	<ul>
+	{{range $name, $value := .Gauges}}
+		<li>{{$name}}: {{$value}}</li>
+	{{end}}
+	</ul>
+	<h2>Counters</h2>
+	<ul>
+	{{range $name, $value := .Counters}}
+		<li>{{$name}}: {{$value}}</li>
+	{{end}}
+	</ul>
+</body>
+</html>
+`)),
+	}
+
+	r := chi.NewRouter()
+	r.Get("/", h.ListMetrics)
+	r.Post("/update/{type}/{name}/{value}", h.UpdateMetric)
+	r.Get("/value/{type}/{name}", h.GetMetric)
+
+	return r
 }
 
-func (h *UpdateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.URL.Path, "/update/") {
-		http.NotFound(w, r)
-		return
-	}
-
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	path := strings.TrimPrefix(r.URL.Path, "/update/")
-	parts := strings.Split(path, "/")
-
-	if len(parts) < 3 || parts[0] == "" || parts[1] == "" {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-
-	metricType := parts[0]
-	metricName := parts[1]
-	metricValue := parts[2]
-
-	if metricValue == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+func (h *MetricsHandler) UpdateMetric(w http.ResponseWriter, r *http.Request) {
+	metricType := chi.URLParam(r, "type")
+	metricName := chi.URLParam(r, "name")
+	metricValue := chi.URLParam(r, "value")
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 
@@ -74,4 +84,51 @@ func (h *UpdateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 	}
+}
+
+func (h *MetricsHandler) GetMetric(w http.ResponseWriter, r *http.Request) {
+	metricType := chi.URLParam(r, "type")
+	metricName := chi.URLParam(r, "name")
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+
+	switch metricType {
+	case models.Gauge:
+		value, err := h.storage.GetGauge(metricName)
+		if err != nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(strconv.FormatFloat(value, 'f', -1, 64)))
+
+	case models.Counter:
+		value, err := h.storage.GetCounter(metricName)
+		if err != nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(strconv.FormatInt(value, 10)))
+
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (h *MetricsHandler) ListMetrics(w http.ResponseWriter, r *http.Request) {
+	gauges, err := h.storage.GetAllGauges()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	counters, err := h.storage.GetAllCounters()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	h.tmpl.Execute(w, struct {
+		Gauges   map[string]float64
+		Counters map[string]int64
+	}{Gauges: gauges, Counters: counters})
 }
