@@ -1,19 +1,30 @@
 package config
 
-import "time"
+import (
+	"flag"
+	"time"
+)
 
 type Config struct {
-	Addr           string
-	Port           int
+	ServerAddr     string
 	PollInterval   time.Duration
 	ReportInterval time.Duration
 }
 
-func GetDefault() Config {
-	return Config{
-		Addr:           "http://localhost",
-		Port:           8080,
-		PollInterval:   2 * time.Second,
-		ReportInterval: 10 * time.Second,
-	}
+func ParseServerFlags() Config {
+	var cfg Config
+	flag.StringVar(&cfg.ServerAddr, "a", "localhost:8080", "address of HTTP server")
+	flag.Parse()
+	return cfg
+}
+
+func ParseAgentFlags() Config {
+	var cfg Config
+	flag.StringVar(&cfg.ServerAddr, "a", "localhost:8080", "address of HTTP server")
+	ri := flag.Int("r", 10, "report interval in seconds")
+	pi := flag.Int("p", 2, "poll interval in seconds")
+	flag.Parse()
+	cfg.ReportInterval = time.Duration(*ri) * time.Second
+	cfg.PollInterval = time.Duration(*pi) * time.Second
+	return cfg
 }

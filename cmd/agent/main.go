@@ -7,8 +7,8 @@ import (
 )
 
 func main() {
-	cfg := config.GetDefault()
-	serverAddr := fmt.Sprintf("%s:%d", cfg.Addr, cfg.Port)
-	a := agent.New(cfg.PollInterval, cfg.ReportInterval, serverAddr)
+	cfg := config.ParseAgentFlags()
+	serverURL := fmt.Sprintf("http://%s", cfg.ServerAddr)
+	a := agent.New(cfg.PollInterval, cfg.ReportInterval, serverURL)
 	a.Run()
 }
